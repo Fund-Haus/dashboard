@@ -75,6 +75,8 @@ h2{font-family:var(--display);font-size:18px;margin:0 0 10px}
 .row .m{font-size:13px;color:var(--muted);white-space:nowrap}
 button.row{flex-direction:column-reverse;align-items:stretch;gap:3px}
 button.row .m{white-space:normal}
+button.row.mline{flex-direction:row;align-items:baseline;gap:12px}
+button.row.mline .m{white-space:nowrap;text-align:right}
 .empty{color:var(--muted);padding:14px 0;font-size:14px}
 .chart{display:flex;align-items:flex-end;gap:10px;height:130px;padding-top:8px}
 .chart .c{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;height:100%;min-width:0}
@@ -834,31 +836,39 @@ function matchPayment(pid){
   first.then(function(c){if(!c)throw {code:"missing"};return makeSale(b,c,prod);}).then(function(){return remove("payments",pid);})
     .then(function(){delete choice[pid];imp="";setTimeout(sweep,mem?0:800);render();},function(e){imp=failMsg(e);render();});
 }
+/* Members: one row per person per product. Platform = FundHaus membership
+   (Membership sales), Circle = $10 Community (Community sales). Current =
+   paid that product in the last 45 days, or marked Free, and not Cancelled. */
 function memberRows(){
-  var cut=addDays(today(),-45),by={};
-  data.sales.forEach(function(s){if(!s.contactId||(s.product!=="Membership"&&s.product!=="Community"))return;
-    var m=by[s.contactId]||(by[s.contactId]={plans:{},first:s.date,last:s.date,total:0,lastAmt:0});
-    m.plans[s.product]=1;if(s.date<m.first)m.first=s.date;if(s.date>=m.last){m.last=s.date;m.lastAmt=Number(s.amount)||0;}m.total+=Number(s.amount)||0;});
-  return data.contacts.filter(function(c){return by[c.id]||["Paying","Free","Cancelled","Check"].indexOf(c.payStatus)>-1||c.type==="Member"||c.type==="Past member";}).map(function(c){
-    var m=by[c.id]||{plans:{},first:"",last:"",total:0,lastAmt:0};
-    var plans=Object.keys(m.plans);if(!plans.length&&c.plan&&c.plan!=="None")plans=[c.plan];
-    var cur=c.payStatus==="Cancelled"||c.type==="Past member"?false:(c.payStatus==="Paying"||c.payStatus==="Free"||(m.last&&m.last>=cut));
-    return {c:c,cur:cur,plans:plans.join(" + "),first:c.joined||m.first,last:m.last,lastAmt:m.lastAmt,total:m.total};
+  var cut=addDays(today(),-45),by={},out=[];
+  data.sales.forEach(function(s){var p=s.product==="Membership"?"Platform":s.product==="Community"?"Circle":"";if(!s.contactId||!p)return;
+    var k=s.contactId+"|"+p,m=by[k]||(by[k]={id:s.contactId,p:p,first:s.date,last:s.date,total:0,lastAmt:0,acct:""});
+    if(s.date<m.first)m.first=s.date;if(s.date>=m.last){m.last=s.date;m.lastAmt=Number(s.amount)||0;m.acct=s.account||"";}m.total+=Number(s.amount)||0;});
+  data.contacts.forEach(function(c){
+    var mine=["Platform","Circle"].filter(function(p){return by[c.id+"|"+p];});
+    if(!mine.length&&(["Paying","Free","Cancelled","Check"].indexOf(c.payStatus)>-1||c.type==="Member"||c.type==="Past member")){
+      var p=c.plan==="Community"?"Circle":"Platform";by[c.id+"|"+p]={id:c.id,p:p,first:c.joined||"",last:"",total:0,lastAmt:0,acct:""};mine=[p];}
+    mine.forEach(function(p){var m=by[c.id+"|"+p];
+      var cur=c.payStatus==="Cancelled"||c.type==="Past member"?false:((m.last&&m.last>=cut)||(c.payStatus==="Free"&&!m.last));
+      out.push({c:c,p:p,cur:!!cur,first:m.first,last:m.last,lastAmt:m.lastAmt,total:m.total,acct:m.acct});});
   });
+  return out;
 }
 function members(){
   var rows=memberRows(),ql=String(q||"").toLowerCase();
-  if(ql)rows=rows.filter(function(r){return (r.c.name+" "+(r.c.email||"")+" "+r.plans).toLowerCase().indexOf(ql)>-1;});
-  rows.sort(function(a,b){return (b.cur-a.cur)||String(b.last).localeCompare(String(a.last));});
-  var cur=rows.filter(function(r){return r.cur;}),past=rows.filter(function(r){return !r.cur;});
+  if(ql)rows=rows.filter(function(r){return (r.c.name+" "+(r.c.email||"")).toLowerCase().indexOf(ql)>-1;});
+  rows.sort(function(a,b){return String(b.last).localeCompare(String(a.last));});
+  function pick(p,cur){return rows.filter(function(r){return r.p===p&&r.cur===cur;});}
   function tbl(list){if(!list.length)return '<div class="empty">None.</div>';
     return '<div class="rows">'+list.map(function(r){var c=r.c;
-      return '<button class="row" data-open="'+esc(c.id)+'"><span class="t">'+esc(c.name)+(r.plans?" · "+esc(r.plans):"")+(c.payStatus&&c.payStatus!=="Not a member"?" · "+esc(c.payStatus):"")+'</span><span class="m">'+
-        (r.lastAmt?"Last paid "+money(r.lastAmt)+" on "+fd(r.last):"No payments recorded")+(r.first?" · joined "+fd(r.first):"")+(r.total?" · total "+money(r.total):"")+(c.paysVia&&c.paysVia!=="Unknown"?" · "+esc(c.paysVia):"")+"</span></button>";}).join("")+"</div>";}
-  var h='<div class="head"><div><h1>Members</h1><div class="sub">Everyone who has paid for FundHaus membership or the Circle Community, from Stripe payments and contact records. Current means paying, free access, or paid in the last 45 days.</div></div></div>';
-  h+='<div class="tiles">'+tile("Current members",String(cur.length),"")+tile("Past members",String(past.length),"")+"</div>";
+      return '<button class="row mline" data-open="'+esc(c.id)+'"><span class="t">'+esc(c.name)+'</span><span class="m">'+
+        (r.lastAmt?"Last paid "+money(r.lastAmt)+" on "+fd(r.last):(c.payStatus==="Free"?"Free access":"No payments recorded"))+(r.first?" · since "+fd(r.first):"")+(r.total?" · total "+money(r.total):"")+"</span></button>";}).join("")+"</div>";}
+  var pc=pick("Platform",true),pp=pick("Platform",false),cc=pick("Circle",true),cp=pick("Circle",false);
+  var h='<div class="head"><div><h1>Members</h1><div class="sub">FundHaus platform members and Circle Community members, from Stripe payments and contact records. Current means paid in the last 45 days (or free access) and not cancelled.</div></div></div>';
+  h+='<div class="tiles">'+tile("Platform: current",String(pc.length),pp.length+" past")+tile("Circle: current",String(cc.length),cp.length+" past")+"</div>";
   h+='<input id="q" class="search" placeholder="Search members" value="'+esc(q||"")+'">';
-  h+='<div class="panel"><h2>Current</h2>'+tbl(cur)+'</div><div class="panel"><h2>Past</h2>'+tbl(past)+"</div>";
+  h+='<div class="panel"><h2>Platform: current</h2>'+tbl(pc)+'</div><div class="panel"><h2>Circle: current</h2>'+tbl(cc)+'</div>'+
+     '<div class="panel"><h2>Platform: past</h2>'+tbl(pp)+'</div><div class="panel"><h2>Circle: past</h2>'+tbl(cp)+"</div>";
   return h;
 }
 function finance(){
