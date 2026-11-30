@@ -238,6 +238,7 @@ var S={
     fields:[f("date","Date","date",{req:1,today:1}),f("title","What we decided","text",{req:1,wide:1}),f("notes","Notes","area",{wide:1})],
     cols:["date","title","notes"]},
   payments:{label:"Payments",one:"payment",fields:[]},
+  finance:{label:"Money",one:"Xero snapshot",fields:[]},
   settings:{label:"Targets",one:"targets",single:"main",
     fields:[f("target","Monthly sales target","money"),f("posts","Posts per week target","number")]}
 };
@@ -470,6 +471,7 @@ function overview(){
     "<span>Posts this week <b>"+posts+(set.posts?" of "+esc(set.posts):"")+"</b></span>"+
     "<span>Open leads <b>"+openLeads.length+"</b> worth <b>"+money(sum(openLeads,"value"))+"</b></span>"+
     "<span>Systems still to hand over <b>"+data.systems.filter(function(r){return r.status!=="Handed over";}).length+"</b></span></div>";
+  h+=moneyPanel();
 
   var att=[];
   over.forEach(function(r){att.push(rowBtn("tasks",r,r.title,'<span class="pill crit">due '+fd(r.due)+"</span> "+esc(r.owner||"")));});
@@ -496,6 +498,29 @@ function overview(){
   if(sb)h+='<div class="strip" style="margin-top:10px;align-items:center"><span><b>Your password</b></span>'+(pwOpen?
     '<input id="npw1" type="password" autocomplete="new-password" placeholder="New password" style="width:auto"><input id="npw2" type="password" autocomplete="new-password" placeholder="Type it again" style="width:auto"><button class="chip" data-pwsave="1">Save password</button>':
     '<button class="chip" data-pwopen="1">Change password</button>')+(pwMsg?"<span>"+esc(pwMsg)+"</span>":"")+"</div>";
+  return h;
+}
+/* Money (from Xero): one doc, finance/xero, refreshed by Savannah's 7am
+   routine reading Xero in her Chrome (added 1 Dec 26). Read only figures. */
+function moneyPanel(){
+  var x=byId("finance","xero");
+  if(!x)return '<div class="panel" style="margin-top:18px"><h2>Money (from Xero)</h2><div class="empty">No Xero figures yet. They load each morning.</div></div>';
+  var bank=x.bank||[],bills=x.bills||{},inv=x.invoices||{},ytd=x.ytd||{},mo=x.month||{};
+  var bankTot=bank.reduce(function(t,b){return t+(Number(b.balance)||0);},0);
+  var h='<div class="panel" style="margin-top:18px"><h2>Money (from Xero)</h2><div class="tiles">'+
+    tile("Bank",'<span style="color:'+(bankTot<0?"#B3261E":"inherit")+'">'+money(bankTot)+"</span>",bank.map(function(b){return esc(b.name)+" "+money(b.balance);}).join("<br>")||"no accounts")+
+    tile("We owe (unpaid bills)",money(bills.total),(bills.count||0)+" bills"+(bills.overdue?", "+money(bills.overdue)+" overdue":""))+
+    tile("Owed to us (unpaid invoices)",money(inv.total),(inv.count||0)+" invoices")+
+    tile("Profit since "+esc(ytd.fromLabel||"1 Apr"),'<span style="color:'+((ytd.net||0)<0?"#B3261E":"inherit")+'">'+money(ytd.net)+"</span>","in "+money(ytd.income)+", out "+money(ytd.expenses))+
+    "</div>";
+  var lines=[];
+  if(mo.label)lines.push("<span>"+esc(mo.label)+" so far: in <b>"+money(mo.income)+"</b>, out <b>"+money(mo.expenses)+"</b></span>");
+  if(x.netAssets!=null)lines.push("<span>Net assets <b>"+money(x.netAssets)+"</b></span>");
+  if(x.gst!=null)lines.push("<span>GST "+(x.gst<0?"refund due":"to pay")+" <b>"+money(Math.abs(x.gst))+"</b></span>");
+  (bills.top||[]).slice(0,4).forEach(function(b){lines.push("<span>Owe "+esc(b.name)+" <b>"+money(b.amount)+"</b></span>");});
+  if(lines.length)h+='<div class="strip" style="margin-top:10px">'+lines.join("")+"</div>";
+  if(x.changes)h+='<div class="sub" style="margin-top:8px">Since last check: '+esc(x.changes)+"</div>";
+  h+='<div class="sub" style="margin-top:8px">Read from Xero '+fd(String(x.asAt||"").slice(0,10),1)+". Xero's working figures, not the accountant's accounts.</div></div>";
   return h;
 }
 function tile(k,v,d){return '<div class="tile"><div class="k">'+k+'</div><div class="v">'+v+'</div><div class="d">'+d+"</div></div>";}
