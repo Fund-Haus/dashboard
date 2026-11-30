@@ -862,12 +862,25 @@ function members(){
   return h;
 }
 function finance(){
-  var f=data.settings.filter(function(r){return r.id==="finance";})[0];
-  var h='<div class="head"><div><h1>Finance</h1><div class="sub">Snapshot from Stripe (both accounts) and Xero'+(f&&f.asAt?", updated "+esc(f.asAt):"")+'. Refreshed by the morning check.</div></div></div>';
-  if(!f)return h+'<div class="empty">No finance snapshot yet.</div>';
-  function sec(title,items){return '<div class="panel"><h2>'+esc(title)+'</h2>'+(items&&items.length?'<div class="rows">'+items.map(function(x){return '<div class="row" style="cursor:default"><span class="t">'+esc(x[0])+'</span><span class="m"><b>'+esc(x[1])+"</b>"+(x[2]?" · "+esc(x[2]):"")+"</span></div>";}).join("")+"</div>":'<div class="empty">Nothing to show.</div>')+"</div>";}
-  h+='<div class="tiles">'+(f.tiles||[]).map(function(t){return tile(t[0],t[1],t[2]||"");}).join("")+"</div>";
-  (f.sections||[]).forEach(function(s){h+=sec(s.title,s.items);});
+  var s=byId("finance","stripe")||{};
+  var h='<div class="head"><div><h1>Finance</h1><div class="sub">Stripe (both accounts) and Xero in one place. Xero and Stripe figures refresh each morning; sales come from the Sales list.</div></div></div>';
+  var accts=s.accounts||[];
+  h+='<div class="panel"><h2>Stripe</h2>';
+  if(!accts.length)h+='<div class="empty">No Stripe snapshot yet. It loads each morning.</div>';
+  else{
+    var mrr=accts.reduce(function(t,a){return t+(Number(a.mrr)||0);},0),act=accts.reduce(function(t,a){return t+(Number(a.active)||0);},0);
+    h+='<div class="tiles">'+tile("Monthly recurring",money(mrr),act+" active subscriptions")+
+      accts.map(function(a){return tile(esc(a.name),money(a.mrr)+"/mo",(a.active||0)+" active"+(a.paused?", "+a.paused+" paused":"")+(a.pastDue?", "+a.pastDue+" past due":"")+(a.balance!=null?"<br>Stripe balance "+money(a.balance):""));}).join("")+"</div>";
+    var flags=[];accts.forEach(function(a){(a.pastDueList||[]).forEach(function(p){flags.push('<div class="row" style="cursor:default"><span class="t">'+esc(p.name)+" · "+esc(a.name)+'</span><span class="m">'+money(p.amount)+" past due since "+fd(p.since)+"</span></div>");});});
+    if(flags.length)h+='<h2 style="margin-top:14px">Past due</h2><div class="rows">'+flags.join("")+"</div>";
+    h+='<div class="sub" style="margin-top:8px">Read from Stripe '+fd(String(s.asAt||"").slice(0,10),1)+".</div>";
+  }
+  h+="</div>";
+  var ms=[],d0=new Date();for(var i=5;i>=0;i--){var dd=new Date(d0.getFullYear(),d0.getMonth()-i,1);ms.push(dd.getFullYear()+"-"+pad(dd.getMonth()+1));}
+  h+='<div class="panel"><h2>Sales by month</h2><div class="rows">'+ms.slice().reverse().map(function(m){var rs=data.sales.filter(function(r){return String(r.date).slice(0,7)===m;});
+    var by={};rs.forEach(function(r){by[r.product||"Other"]=(by[r.product||"Other"]||0)+(Number(r.amount)||0);});
+    return '<div class="row" style="cursor:default"><span class="t">'+monthName(m)+'</span><span class="m"><b>'+money(sum(rs,"amount"))+"</b> · "+Object.keys(by).map(function(k){return esc(k)+" "+money(by[k]);}).join(" · ")+"</span></div>";}).join("")+"</div></div>";
+  h+=moneyPanel();
   return h;
 }
 function payments(){
