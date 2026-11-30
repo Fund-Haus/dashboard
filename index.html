@@ -242,8 +242,8 @@ var S={
   settings:{label:"Targets",one:"targets",single:"main",
     fields:[f("target","Monthly sales target","money"),f("posts","Posts per week target","number")]}
 };
-var TABS=["overview","tasks","contacts","pipeline","activity","sales","payments","calls","content","systems","decisions","report"];
-function tabLabel(t){return t==="overview"?"Overview":t==="pipeline"?"Pipeline":t==="report"?"Report":S[t].label;}
+var TABS=["overview","finance","tasks","contacts","members","pipeline","activity","sales","payments","content","systems","decisions","report"];
+function tabLabel(t){return t==="overview"?"Overview":t==="pipeline"?"Pipeline":t==="report"?"Report":t==="members"?"Members":t==="finance"?"Finance":S[t].label;}
 var TONE={Done:"good",Paying:"good",Won:"good","Handed over":"good",Ready:"good",Yes:"good",
   Waiting:"warn",Check:"warn",Doing:"warn",Talking:"warn",Booked:"warn",Unknown:"warn","Not paying":"warn",
   Lost:"off",Cancelled:"off",Free:"off",No:"off",Neither:"off",Idea:"off","Not a member":"off","Not in pipeline":"off"};
@@ -443,7 +443,7 @@ function render(){
     return '<a href="#'+t+'" class="'+(t===tab?"on":"")+'">'+label+(counts[t]?'<span class="n">'+counts[t]+"</span>":"")+"</a>";
   }).join("");
   var h=alertBar()+(note?'<div class="banner">'+note+"</div>":"");
-  h+=tab==="search"?search():tab==="overview"?overview():tab==="pipeline"?pipeline():tab==="payments"?payments():tab==="activity"?correspondence():tab==="report"?report():tab==="contacts"&&detailId?detail():list(tab);
+  h+=tab==="search"?search():tab==="overview"?overview():tab==="pipeline"?pipeline():tab==="payments"?payments():tab==="members"?members():tab==="finance"?finance():tab==="activity"?correspondence():tab==="report"?report():tab==="contacts"&&detailId?detail():list(tab);
   var m=document.getElementById("main"),keep=document.activeElement&&document.activeElement.id==="q";
   m.innerHTML=h;
   if(keep){var el=document.getElementById("q");el.focus();el.setSelectionRange(el.value.length,el.value.length);}
@@ -514,7 +514,7 @@ function moneyPanel(){
     tile("Profit since "+esc(ytd.fromLabel||"1 Apr"),'<span style="color:'+((ytd.net||0)<0?"#B3261E":"inherit")+'">'+money(ytd.net)+"</span>","in "+money(ytd.income)+", out "+money(ytd.expenses))+
     "</div>";
   var lines=[];
-  if(mo.label)lines.push("<span>"+esc(mo.label)+" so far: in <b>"+money(mo.income)+"</b>, out <b>"+money(mo.expenses)+"</b></span>");
+  if(mo.label)lines.push("<span>"+esc(mo.label)+": in <b>"+money(mo.income)+"</b>, out <b>"+money(mo.expenses)+"</b></span>");
   if(x.netAssets!=null)lines.push("<span>Net assets <b>"+money(x.netAssets)+"</b></span>");
   if(x.gst!=null)lines.push("<span>GST "+(x.gst<0?"refund due":"to pay")+" <b>"+money(Math.abs(x.gst))+"</b></span>");
   (bills.top||[]).slice(0,4).forEach(function(b){lines.push("<span>Owe "+esc(b.name)+" <b>"+money(b.amount)+"</b></span>");});
@@ -833,6 +833,42 @@ function matchPayment(pid){
   touched={};
   first.then(function(c){if(!c)throw {code:"missing"};return makeSale(b,c,prod);}).then(function(){return remove("payments",pid);})
     .then(function(){delete choice[pid];imp="";setTimeout(sweep,mem?0:800);render();},function(e){imp=failMsg(e);render();});
+}
+function memberRows(){
+  var cut=addDays(today(),-45),by={};
+  data.sales.forEach(function(s){if(!s.contactId||(s.product!=="Membership"&&s.product!=="Community"))return;
+    var m=by[s.contactId]||(by[s.contactId]={plans:{},first:s.date,last:s.date,total:0,lastAmt:0});
+    m.plans[s.product]=1;if(s.date<m.first)m.first=s.date;if(s.date>=m.last){m.last=s.date;m.lastAmt=Number(s.amount)||0;}m.total+=Number(s.amount)||0;});
+  return data.contacts.filter(function(c){return by[c.id]||["Paying","Free","Cancelled","Check"].indexOf(c.payStatus)>-1||c.type==="Member"||c.type==="Past member";}).map(function(c){
+    var m=by[c.id]||{plans:{},first:"",last:"",total:0,lastAmt:0};
+    var plans=Object.keys(m.plans);if(!plans.length&&c.plan&&c.plan!=="None")plans=[c.plan];
+    var cur=c.payStatus==="Cancelled"||c.type==="Past member"?false:(c.payStatus==="Paying"||c.payStatus==="Free"||(m.last&&m.last>=cut));
+    return {c:c,cur:cur,plans:plans.join(" + "),first:c.joined||m.first,last:m.last,lastAmt:m.lastAmt,total:m.total};
+  });
+}
+function members(){
+  var rows=memberRows(),ql=String(q||"").toLowerCase();
+  if(ql)rows=rows.filter(function(r){return (r.c.name+" "+(r.c.email||"")+" "+r.plans).toLowerCase().indexOf(ql)>-1;});
+  rows.sort(function(a,b){return (b.cur-a.cur)||String(b.last).localeCompare(String(a.last));});
+  var cur=rows.filter(function(r){return r.cur;}),past=rows.filter(function(r){return !r.cur;});
+  function tbl(list){if(!list.length)return '<div class="empty">None.</div>';
+    return '<div class="rows">'+list.map(function(r){var c=r.c;
+      return '<button class="row" data-open="'+esc(c.id)+'"><span class="t">'+esc(c.name)+(r.plans?" · "+esc(r.plans):"")+(c.payStatus&&c.payStatus!=="Not a member"?" · "+esc(c.payStatus):"")+'</span><span class="m">'+
+        (r.lastAmt?"Last paid "+money(r.lastAmt)+" on "+fd(r.last):"No payments recorded")+(r.first?" · joined "+fd(r.first):"")+(r.total?" · total "+money(r.total):"")+(c.paysVia&&c.paysVia!=="Unknown"?" · "+esc(c.paysVia):"")+"</span></button>";}).join("")+"</div>";}
+  var h='<div class="head"><div><h1>Members</h1><div class="sub">Everyone who has paid for FundHaus membership or the Circle Community, from Stripe payments and contact records. Current means paying, free access, or paid in the last 45 days.</div></div></div>';
+  h+='<div class="tiles">'+tile("Current members",String(cur.length),"")+tile("Past members",String(past.length),"")+"</div>";
+  h+='<input id="q" class="search" placeholder="Search members" value="'+esc(q||"")+'">';
+  h+='<div class="panel"><h2>Current</h2>'+tbl(cur)+'</div><div class="panel"><h2>Past</h2>'+tbl(past)+"</div>";
+  return h;
+}
+function finance(){
+  var f=data.settings.filter(function(r){return r.id==="finance";})[0];
+  var h='<div class="head"><div><h1>Finance</h1><div class="sub">Snapshot from Stripe (both accounts) and Xero'+(f&&f.asAt?", updated "+esc(f.asAt):"")+'. Refreshed by the morning check.</div></div></div>';
+  if(!f)return h+'<div class="empty">No finance snapshot yet.</div>';
+  function sec(title,items){return '<div class="panel"><h2>'+esc(title)+'</h2>'+(items&&items.length?'<div class="rows">'+items.map(function(x){return '<div class="row" style="cursor:default"><span class="t">'+esc(x[0])+'</span><span class="m"><b>'+esc(x[1])+"</b>"+(x[2]?" · "+esc(x[2]):"")+"</span></div>";}).join("")+"</div>":'<div class="empty">Nothing to show.</div>')+"</div>";}
+  h+='<div class="tiles">'+(f.tiles||[]).map(function(t){return tile(t[0],t[1],t[2]||"");}).join("")+"</div>";
+  (f.sections||[]).forEach(function(s){h+=sec(s.title,s.items);});
+  return h;
 }
 function payments(){
   var t=today(),cut=addDays(t,-45);
