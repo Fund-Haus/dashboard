@@ -851,7 +851,7 @@ function memberRows(){
       var rp=data.sales.filter(function(s){return s.contactId===c.id&&isRefunded(s);}).map(function(s){return s.product;});
       var p=rp.length?(rp.indexOf("Membership")>-1?"Platform":"Circle"):(c.plan==="Community"?"Circle":"Platform");by[c.id+"|"+p]={id:c.id,p:p,first:c.joined||"",last:"",total:0,lastAmt:0,acct:""};mine=[p];}
     mine.forEach(function(p){var m=by[c.id+"|"+p];
-      var cur=c.payStatus==="Cancelled"||c.type==="Past member"?false:((m.last&&m.last>=cut)||(c.payStatus==="Free"&&!m.last));
+      var cur=c.payStatus==="Cancelled"||c.type==="Past member"?false:((m.last&&m.last>=cut)||(m.last&&m.lastAmt>=1000&&m.last>=addDays(today(),-366))||(c.payStatus==="Free"&&!m.last));
       out.push({c:c,p:p,cur:!!cur,first:m.first,last:m.last,lastAmt:m.lastAmt,total:m.total,acct:m.acct});});
   });
   return out;
