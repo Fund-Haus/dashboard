@@ -264,7 +264,8 @@ function fd(s,wd){var d=parse(s);if(!d)return "";var t=d.getDate()+" "+MON[d.get
 function addDays(s,n){var d=parse(s);d.setDate(d.getDate()+n);return iso(d);}
 function money(n){n=Number(n)||0;var neg=n<0;n=Math.abs(n);var cents=Math.round(n*100)%100!==0;
   return (neg?"-":"")+"$"+n.toLocaleString("en-NZ",{minimumFractionDigits:cents?2:0,maximumFractionDigits:2});}
-function sum(a,k){return a.reduce(function(t,r){return t+(Number(r[k])||0);},0);}
+function isRefunded(r){return !!(r&&(r.refunded||/refund/i.test(r.status||"")));}
+function sum(a,k){return a.reduce(function(t,r){return t+(k==="amount"&&isRefunded(r)?0:(Number(r[k])||0));},0);}
 function who(){return document.getElementById("who").value;}
 function mine(owner){return owner===who()||owner==="Both";}
 function pill(v){return v?'<span class="pill '+(TONE[v]||"")+'">'+esc(v)+"</span>":"";}
@@ -841,7 +842,7 @@ function matchPayment(pid){
    paid that product in the last 45 days, or marked Free, and not Cancelled. */
 function memberRows(){
   var cut=addDays(today(),-45),by={},out=[];
-  data.sales.forEach(function(s){var p=s.product==="Membership"?"Platform":s.product==="Community"?"Circle":"";if(!s.contactId||!p)return;
+  data.sales.forEach(function(s){var p=s.product==="Membership"?"Platform":s.product==="Community"?"Circle":"";if(!s.contactId||!p||s.refunded||/refund/i.test(s.status||""))return;
     var k=s.contactId+"|"+p,m=by[k]||(by[k]={id:s.contactId,p:p,first:s.date,last:s.date,total:0,lastAmt:0,acct:""});
     if(s.date<m.first)m.first=s.date;if(s.date>=m.last){m.last=s.date;m.lastAmt=Number(s.amount)||0;m.acct=s.account||"";}m.total+=Number(s.amount)||0;});
   data.contacts.forEach(function(c){
@@ -888,7 +889,7 @@ function finance(){
   h+="</div>";
   var ms=[],d0=new Date();for(var i=5;i>=0;i--){var dd=new Date(d0.getFullYear(),d0.getMonth()-i,1);ms.push(dd.getFullYear()+"-"+pad(dd.getMonth()+1));}
   h+='<div class="panel"><h2>Sales by month</h2><div class="rows">'+ms.slice().reverse().map(function(m){var rs=data.sales.filter(function(r){return String(r.date).slice(0,7)===m;});
-    var by={};rs.forEach(function(r){by[r.product||"Other"]=(by[r.product||"Other"]||0)+(Number(r.amount)||0);});
+    var by={};rs.forEach(function(r){if(isRefunded(r))return;by[r.product||"Other"]=(by[r.product||"Other"]||0)+(Number(r.amount)||0);});
     return '<div class="row" style="cursor:default"><span class="t">'+monthName(m)+'</span><span class="m"><b>'+money(sum(rs,"amount"))+"</b> · "+Object.keys(by).map(function(k){return esc(k)+" "+money(by[k]);}).join(" · ")+"</span></div>";}).join("")+"</div></div>";
   h+=moneyPanel();
   return h;
@@ -917,7 +918,7 @@ function payments(){
   if(queue.length>60)h+='<div class="sub">Showing the newest 60 of '+queue.length+".</div>";
   h+="</div>";
   var lastPay={};
-  data.sales.forEach(function(x){if(x.contactId&&(x.product==="Membership"||x.product==="Community")&&(!lastPay[x.contactId]||x.date>lastPay[x.contactId].date))lastPay[x.contactId]=x;});
+  data.sales.forEach(function(x){if(!isRefunded(x)&&x.contactId&&(x.product==="Membership"||x.product==="Community")&&(!lastPay[x.contactId]||x.date>lastPay[x.contactId].date))lastPay[x.contactId]=x;});
   var rank={crit:0,warn:1,good:2,off:3};
   var rows=data.contacts.filter(function(c){return c.inCircle==="Yes"||c.payStatus==="Paying"||c.payStatus==="Check"||c.payStatus==="Free"||lastPay[c.id];}).map(function(c){
     var lp=lastPay[c.id],recent=lp&&lp.date>=cut,flag,tone;
