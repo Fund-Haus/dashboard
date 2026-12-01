@@ -216,10 +216,10 @@ var S={
       f("followUp","Follow up on (blank means 4 days later)","date")]},
   sales:{label:"Sales",one:"sale",filter:"product",
     fields:[f("date","Date","date",{req:1,today:1}),f("customer","Customer","text",{req:1}),
-      f("product","Product","select",{opts:PRODUCTS}),f("amount","Amount","money",{req:1}),
+      f("product","Product","select",{opts:PRODUCTS}),f("amount","Amount","money",{req:1}),f("status","Status","select",{opts:["Paid","Refunded"]}),
       f("source","How they found us","select",{opts:SOURCES.slice().reverse().reverse()}),
       f("by","Delivered by","select",{opts:["Neither","Savannah","Emma","Both"]}),f("notes","Notes","area",{wide:1})],
-    cols:["date","customer","product","amount","source","by"]},
+    cols:["date","customer","product","amount","status","source","by"]},
   calls:{label:"Calls",one:"call",filter:"host",
     fields:[f("date","Date","date",{req:1,today:1}),f("host","Host","select",{opts:["Savannah","Emma","Both","Guest"]}),
       f("title","Topic","text",{req:1,wide:1}),f("guest","Guest","text"),f("status","Status","select",{opts:["Planned","Ready","Done"]}),
@@ -644,7 +644,7 @@ function detail(){
   h+='<div class="cols"><div class="panel"><h2>Details</h2>'+(det||'<div class="empty">Nothing filled in yet. Use Edit to add details.</div>')+"</div>"+
     '<div class="panel"><h2>Membership</h2>'+(mem||'<div class="empty">Not a member.</div>')+"</div>"+
     panel("Timeline",acts.map(function(a){return rowBtn("activity",a,a.summary,esc(a.kind||"")+(a.direction==="They contacted us"?" from them":a.direction==="We contacted them"?" to them":"")+" · "+fd(a.date)+(a.updatedBy?" · "+esc(a.updatedBy):""));}),"Nothing logged yet. Use Log correspondence after each email, text, call or message.")+
-    panel("Sales"+(sales.length?" · "+money(sum(sales,"amount")):""),sales.map(function(r){return rowBtn("sales",r,r.product||"Sale",money(r.amount)+" · "+fd(r.date));}),"No sales recorded for "+esc(c.name)+".")+
+    panel("Sales"+(sales.length?" · "+money(sum(sales,"amount")):""),sales.map(function(r){return rowBtn("sales",r,r.product||"Sale",money(r.amount)+(isRefunded(r)?" · Refunded":"")+" · "+fd(r.date));}),"No sales recorded for "+esc(c.name)+".")+
     panel("Tasks",tasks.map(function(r){return rowBtn("tasks",r,r.title,(r.status==="Done"?"done":r.due?fd(r.due):"no date")+" · "+esc(r.owner||""));}),"No tasks linked to "+esc(c.name)+".")+"</div>";
   return h;
 }
@@ -665,7 +665,7 @@ function alertBar(){
 /* ---------- search everything ---------- */
 function search(){
   var n=gq.toLowerCase(),h='<div class="head"><h1>Search</h1></div>',any=false;
-  var title={contacts:function(r){return r.name;},tasks:function(r){return r.title;},sales:function(r){return (r.customer||"")+" · "+(r.product||"")+" · "+money(r.amount);},
+  var title={contacts:function(r){return r.name;},tasks:function(r){return r.title;},sales:function(r){return (r.customer||"")+" · "+(r.product||"")+" · "+money(r.amount)+(isRefunded(r)?" (refunded)":"");},
     activity:function(r){return r.summary;},calls:function(r){return r.title;},content:function(r){return r.title;},systems:function(r){return r.name;},decisions:function(r){return r.title;}};
   Object.keys(title).forEach(function(k){
     var rows=data[k].filter(function(r){return Object.keys(r).some(function(f){return f!=="id"&&f!=="contactId"&&f!=="updatedAt"&&f!=="createdAt"&&String(r[f]==null?"":r[f]).toLowerCase().indexOf(n)>-1;});});
