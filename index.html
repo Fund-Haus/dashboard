@@ -203,7 +203,7 @@ var S={
       f("interest","Interested in","select",{opts:["Not sure yet"].concat(PRODUCTS)}),f("value","Expected value","money"),
       f("source","How they found us","select",{opts:SOURCES}),f("owner","Who looks after them","select",{opts:PEOPLE}),
       f("next","Follow up on","date"),f("nextStep","Next step","text",{wide:1}),
-      f("_h3","Membership","head"),f("payStatus","Membership status","select",{opts:["Not a member","Check","Paying","Free","Cancelled"]}),
+      f("_h3","Membership","head"),f("payStatus","Membership status","select",{opts:["Not a member","Check","Paying","Free","Lifetime","Cancelled"]}),
       f("plan","Plan","select",{opts:["None","Membership","Community","Course only","Free access","Other"]}),
       f("price","Pays per month","money"),f("paysVia","Pays through","select",{opts:["Unknown","Stripe 1","Stripe 2","Bank","Not paying"]}),
       f("inCircle","In Circle","select",{opts:["Unknown","Yes","No"]}),f("joined","Joined","date"),
@@ -847,11 +847,11 @@ function memberRows(){
     if(s.date<m.first)m.first=s.date;if(s.date>=m.last){m.last=s.date;m.lastAmt=Number(s.amount)||0;m.acct=s.account||"";}m.total+=Number(s.amount)||0;});
   data.contacts.forEach(function(c){
     var mine=["Platform","Circle"].filter(function(p){return by[c.id+"|"+p];});
-    if(!mine.length&&(["Paying","Free","Cancelled","Check"].indexOf(c.payStatus)>-1||c.type==="Member"||c.type==="Past member")){
+    if(!mine.length&&(["Paying","Free","Lifetime","Cancelled","Check"].indexOf(c.payStatus)>-1||c.type==="Member"||c.type==="Past member")){
       var rp=data.sales.filter(function(s){return s.contactId===c.id&&isRefunded(s);}).map(function(s){return s.product;});
       var p=rp.length?(rp.indexOf("Membership")>-1?"Platform":"Circle"):(c.plan==="Community"?"Circle":"Platform");by[c.id+"|"+p]={id:c.id,p:p,first:c.joined||"",last:"",total:0,lastAmt:0,acct:""};mine=[p];}
     mine.forEach(function(p){var m=by[c.id+"|"+p];
-      var cur=c.payStatus==="Cancelled"||c.payStatus==="Not a member"||c.type==="Past member"?false:((m.last&&m.last>=cut)||(m.last&&m.lastAmt>=1000&&m.last>=addDays(today(),-366))||(c.payStatus==="Free"&&!m.last));
+      var cur=c.payStatus==="Cancelled"||c.payStatus==="Not a member"||c.type==="Past member"?false:((m.last&&m.last>=cut)||(m.last&&m.lastAmt>=1000&&m.last>=addDays(today(),-366))||c.payStatus==="Lifetime"||(c.payStatus==="Free"&&!m.last));
       out.push({c:c,p:p,cur:!!cur,first:m.first,last:m.last,lastAmt:m.lastAmt,total:m.total,acct:m.acct});});
   });
   return out;
@@ -864,7 +864,7 @@ function members(){
   function tbl(list){if(!list.length)return '<div class="empty">None.</div>';
     return '<div class="rows">'+list.map(function(r){var c=r.c;
       return '<button class="row mline" data-open="'+esc(c.id)+'"><span class="t">'+esc(c.name)+'</span><span class="m">'+
-        (r.lastAmt?"Last paid "+money(r.lastAmt)+" on "+fd(r.last):(c.payStatus==="Free"?"Free access":"No payments recorded"))+(r.first?" · since "+fd(r.first):"")+(r.total?" · total "+money(r.total):"")+"</span></button>";}).join("")+"</div>";}
+        (r.lastAmt?"Last paid "+money(r.lastAmt)+" on "+fd(r.last):(c.payStatus==="Lifetime"?"Lifetime member":c.payStatus==="Free"?"Free access":"No payments recorded"))+(r.first?" · since "+fd(r.first):"")+(r.total?" · total "+money(r.total):"")+"</span></button>";}).join("")+"</div>";}
   var pc=pick("Platform",true),pp=pick("Platform",false),cc=pick("Circle",true),cp=pick("Circle",false);
   var h='<div class="head"><div><h1>Members</h1><div class="sub">FundHaus platform members and Circle Community members, from Stripe payments and contact records. Current means paid in the last 45 days (or free access) and not cancelled.</div></div></div>';
   h+='<div class="tiles">'+tile("Platform: current",String(pc.length),pp.length+" past")+tile("Circle: current",String(cc.length),cp.length+" past")+"</div>";
