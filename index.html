@@ -206,7 +206,7 @@ var S={
       f("next","Follow up on","date"),f("nextStep","Next step","text",{wide:1}),
       f("_h3","Membership","head"),f("payStatus","Membership status","select",{opts:["Not a member","Check","Paying","Free","Lifetime","Cancelled"]}),
       f("plan","Plan","select",{opts:["None","Membership","Community","Course only","Free access","Other"]}),
-      f("price","Pays per month","money"),f("paysVia","Pays through","select",{opts:["Unknown","Stripe 1","Stripe 2","Bank","Not paying"]}),
+      f("price","Amount they pay","money"),f("billing","How often","select",{opts:["Monthly","Yearly, paid upfront"]}),f("paysVia","Pays through","select",{opts:["Unknown","Stripe 1","Stripe 2","Bank","Not paying"]}),
       f("inCircle","In Circle","select",{opts:["Unknown","Yes","No"]}),f("joined","Joined","date"),
       f("_h4","Notes","head"),f("notes","Notes","area",{wide:1})],
     cols:["name","type","stage","payStatus","price","owner","next"]},
@@ -265,6 +265,9 @@ function fd(s,wd){var d=parse(s);if(!d)return "";var t=d.getDate()+" "+MON[d.get
 function addDays(s,n){var d=parse(s);d.setDate(d.getDate()+n);return iso(d);}
 function money(n){n=Number(n)||0;var neg=n<0;n=Math.abs(n);var cents=Math.round(n*100)%100!==0;
   return (neg?"-":"")+"$"+n.toLocaleString("en-NZ",{minimumFractionDigits:cents?2:0,maximumFractionDigits:2});}
+/* Yearly members pay once upfront: count a twelfth towards monthly income and keep them current for the year. */
+function isYearly(c){return /^Yearly/.test((c&&c.billing)||"");}
+function monthlyIncome(cs){return Math.round(cs.reduce(function(t,c){return t+(Number(c.price)||0)/(isYearly(c)?12:1);},0)*100)/100;}
 function isRefunded(r){return !!(r&&(r.refunded||/refund/i.test(r.status||"")));}
 function sum(a,k){return a.reduce(function(t,r){return t+(k==="amount"&&isRefunded(r)?0:(Number(r[k])||0));},0);}
 function who(){return document.getElementById("who").value;}
@@ -467,7 +470,7 @@ function overview(){
     '<button class="btn ghost" data-edit="settings" data-id="main">Set targets</button></div>';
   h+='<div class="tiles">'+
     tile("Paying members",paying.length,check.length?check.length+" still to check":data.contacts.length+" contacts in total")+
-    tile("Membership income per month",money(sum(paying,"price")),"from members marked Paying")+
+    tile("Membership income per month",money(monthlyIncome(paying)),"from members marked Paying"+(paying.some(isYearly)?", yearly ones spread over 12 months":""))+
     '<div class="tile"><div class="k">Sales this month</div><div class="v">'+money(st)+'</div><div class="d">'+(target?"target "+money(target):"no target set")+"</div>"+
       (target?'<div class="bar"><i style="width:'+Math.min(100,Math.round(st/target*100))+'%"></i></div>':"")+"</div>"+
     tile("Open tasks",openT.length,over.length?'<span class="pill crit">'+over.length+" overdue</span>":"none overdue")+"</div>";
@@ -565,7 +568,7 @@ function list(k){
     if(k==="tasks")h+='<td><input type="checkbox" class="tick" data-tick="'+esc(r.id)+'" aria-label="Mark done"'+(r.status==="Done"?" checked":"")+"></td>";
     cols.forEach(function(c,i){
       var v=r[c.key],cell;
-      if(c.type==="money")cell=v===""||v==null?"":money(v);
+      if(c.type==="money")cell=v===""||v==null?"":money(v)+(c.key==="price"&&isYearly(r)?" a year":"");
       else if(c.type==="date"){cell=fd(v);if(v&&v<t&&((k==="tasks"&&r.status!=="Done")||(k==="contacts"&&r.stage!=="Lost")))cell='<span class="pill crit">'+cell+"</span>";}
       else if(c.type==="select"&&(c.key==="status"||c.key==="stage"||c.key==="payStatus"||c.key==="login"))cell=pill(v);
       else cell=esc(v);
@@ -577,7 +580,7 @@ function list(k){
   h+="</tbody></table>";
   var tot=[];
   if(k==="sales")tot.push("Showing <b>"+money(sum(rows,"amount"))+"</b>");
-  if(k==="contacts")tot.push("Paying members bring in <b>"+money(sum(rows.filter(function(r){return r.payStatus==="Paying";}),"price"))+"</b> a month");
+  if(k==="contacts")tot.push("Paying members bring in <b>"+money(monthlyIncome(rows.filter(function(r){return r.payStatus==="Paying";})))+"</b> a month");
   if(k==="systems")tot.push("Running costs <b>"+money(sum(rows,"cost"))+"</b> a month");
   tot.push("<b>"+rows.length+"</b> shown");
   return h+'<div class="total">'+tot.map(function(x){return "<span>"+x+"</span>";}).join("")+"</div></div>";
@@ -640,7 +643,7 @@ function detail(){
   var det=kv([["Email",c.email?'<a href="mailto:'+esc(c.email)+'">'+esc(c.email)+"</a>":""],["Phone",esc(c.phone)],["Town or region",esc(c.location)],
     ["Looked after by",esc(c.owner)],["Found us through",esc(c.source)],["Interested in",esc(c.interest)],["Expected value",c.value?money(c.value):""],
     ["Follow up on",c.next?'<span class="pill '+(c.next<t?"crit":c.next===t?"warn":"")+'">'+fd(c.next,1)+"</span>":""],["Next step",esc(c.nextStep)],["Notes",esc(c.notes)]]);
-  var mem=c.payStatus&&c.payStatus!=="Not a member"?kv([["Status",pill(c.payStatus)],["Plan",esc(c.plan)],["Pays per month",c.price!==""&&c.price!=null?money(c.price):""],
+  var mem=c.payStatus&&c.payStatus!=="Not a member"?kv([["Status",pill(c.payStatus)],["Plan",esc(c.plan)],["Pays",c.price!==""&&c.price!=null?money(c.price)+(isYearly(c)?" a year, paid upfront":Number(c.price)?" a month":""):""],
     ["Pays through",esc(c.paysVia)],["In Circle",esc(c.inCircle)],["Joined",fd(c.joined)]]):"";
   h+='<div class="cols"><div class="panel"><h2>Details</h2>'+(det||'<div class="empty">Nothing filled in yet. Use Edit to add details.</div>')+"</div>"+
     '<div class="panel"><h2>Membership</h2>'+(mem||'<div class="empty">Not a member.</div>')+"</div>"+
@@ -751,8 +754,9 @@ function makeSale(b,contact,product){
     if((product!=="Membership"&&product!=="Community")||b.date<addDays(today(),-45)||touched[contact.id])return;
     touched[contact.id]=true;
     var c=byId("contacts",contact.id);if(!c)return;
-    if(c.payStatus==="Paying"&&c.paysVia===b.account&&Number(c.price)===Number(b.amount))return;
-    return patch("contacts",c.id,{payStatus:"Paying",paysVia:b.account,plan:product,price:b.amount,type:c.type==="Lead"?"Member":c.type});
+    var bill=product==="Membership"&&Number(b.amount)>=500?"Yearly, paid upfront":"Monthly";
+    if(c.payStatus==="Paying"&&c.paysVia===b.account&&Number(c.price)===Number(b.amount)&&(c.billing||"Monthly")===bill)return;
+    return patch("contacts",c.id,{payStatus:"Paying",paysVia:b.account,plan:product,price:b.amount,billing:bill,type:c.type==="Lead"?"Member":c.type});
   });
 }
 function importStripe(text){
@@ -855,7 +859,7 @@ function memberRows(){
       var rp=data.sales.filter(function(s){return s.contactId===c.id&&isRefunded(s);}).map(function(s){return s.product;});
       var p=rp.length?(rp.indexOf("Membership")>-1?"Platform":"Circle"):(c.plan==="Community"?"Circle":"Platform");by[c.id+"|"+p]={id:c.id,p:p,first:c.joined||"",last:"",total:0,lastAmt:0,acct:""};mine=[p];}
     mine.forEach(function(p){var m=by[c.id+"|"+p];
-      var cur=c.payStatus==="Cancelled"||c.payStatus==="Not a member"||c.type==="Past member"?false:((m.last&&m.last>=cut)||(m.last&&m.lastAmt>=1000&&m.last>=addDays(today(),-366))||c.payStatus==="Lifetime"||(c.payStatus==="Free"&&!m.last));
+      var cur=c.payStatus==="Cancelled"||c.payStatus==="Not a member"||c.type==="Past member"?false:((m.last&&m.last>=cut)||(p==="Platform"&&m.last&&(isYearly(c)||m.lastAmt>=500)&&m.last>=addDays(today(),-400))||c.payStatus==="Lifetime"||(c.payStatus==="Free"&&!m.last));
       out.push({c:c,p:p,cur:!!cur,first:m.first,last:m.last,lastAmt:m.lastAmt,total:m.total,acct:m.acct});});
   });
   return out;
@@ -926,7 +930,7 @@ function payments(){
   data.sales.forEach(function(x){if(!isRefunded(x)&&x.contactId&&(x.product==="Membership"||x.product==="Community")&&(!lastPay[x.contactId]||x.date>lastPay[x.contactId].date))lastPay[x.contactId]=x;});
   var rank={crit:0,warn:1,good:2,off:3};
   var rows=data.contacts.filter(function(c){return c.inCircle==="Yes"||c.payStatus==="Paying"||c.payStatus==="Check"||c.payStatus==="Free"||lastPay[c.id];}).map(function(c){
-    var lp=lastPay[c.id],recent=lp&&lp.date>=cut,flag,tone;
+    var lp=lastPay[c.id],recent=lp&&(lp.date>=cut||(lp.product==="Membership"&&(isYearly(c)||Number(lp.amount)>=500)&&lp.date>=addDays(today(),-400))),flag,tone;
     if(c.payStatus==="Free"){flag="Free access";tone="off";}
     else if(c.payStatus==="Cancelled"&&c.inCircle==="Yes"){flag="Cancelled but still in Circle";tone="crit";}
     else if(c.inCircle==="Yes"&&!recent){flag="In Circle, no payment in 45 days";tone="crit";}
