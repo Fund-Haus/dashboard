@@ -183,7 +183,8 @@ form{overflow-y:auto;max-height:calc(100vh - 42px)}
 (function(){
 "use strict";
 var PEOPLE=["Savannah","Emma","Both"];
-var PRODUCTS=["Membership","Community","Course","Consulting call","Coaching","Done For You","Other"];
+/* Same names as fundhaus.co.nz. Trade Directory is sold on the platform; Community ($10 Circle) and Course are not on the website but still have sales. */
+var PRODUCTS=["Membership","Strategy Room","Property Coaching","Done For You","Deal listing","Trade Directory","Community","Course","Other"];
 var CHANNELS=["Email","Text","WhatsApp","Messenger","Instagram","LinkedIn","Call","Meeting","Note"];
 var STAGES=["New","Talking","Booked","Won","Lost"];
 var SOURCES=["Unknown","Instagram","Facebook","Email list","Referral","Event","Podcast","Website"];
@@ -715,12 +716,15 @@ function findContact(email,name){
 }
 function guessProduct(desc,amount,contactId){
   var d=String(desc||"").trim().toLowerCase();
+  /* One-price products first: coaching instalments arrive as "Subscription creation", the same words as a membership. */
+  var one={"897":"Strategy Room","717.6":"Strategy Room","12990":"Property Coaching","4830":"Property Coaching","230":"Deal listing"}[String(Number(amount))];
+  if(one)return {p:one,sure:true};
   function newest(a){return a.sort(function(x,y){return String(y.updatedAt||"").localeCompare(String(x.updatedAt||""));})[0];}
   var prev=d?newest(data.sales.filter(function(x){return String(x.stripeDesc||"").trim().toLowerCase()===d;})):null;
   if(prev)return {p:prev.product,sure:true};
   var pc=contactId?newest(data.sales.filter(function(x){return x.contactId===contactId&&Number(x.amount)===Number(amount);})):null;
   if(pc)return {p:pc.product,sure:true};
-  var kw=[["done for you","Done For You"],["course","Course"],["communit","Community"],["consult","Consulting call"],["coach","Coaching"],["member","Membership"],["subscription","Membership"]];
+  var kw=[["strategy room","Strategy Room"],["done for you","Done For You"],["coach","Property Coaching"],["mentorship","Property Coaching"],["listing","Deal listing"],["trade directory","Trade Directory"],["uninhabitable","Course"],["course","Course"],["communit","Community"],["member","Membership"],["subscription","Membership"]];
   for(var i=0;i<kw.length;i++)if(d.indexOf(kw[i][0])>-1)return {p:kw[i][1],sure:true};
   return {p:"",sure:false};
 }
