@@ -265,9 +265,9 @@ function fd(s,wd){var d=parse(s);if(!d)return "";var t=d.getDate()+" "+MON[d.get
 function addDays(s,n){var d=parse(s);d.setDate(d.getDate()+n);return iso(d);}
 function money(n){n=Number(n)||0;var neg=n<0;n=Math.abs(n);var cents=Math.round(n*100)%100!==0;
   return (neg?"-":"")+"$"+n.toLocaleString("en-NZ",{minimumFractionDigits:cents?2:0,maximumFractionDigits:2});}
-/* Yearly members pay once upfront: count a twelfth towards monthly income and keep them current for the year. */
+/* Yearly members pay once upfront: count them in the month they pay, not in monthly income, and keep them current for the year. */
 function isYearly(c){return /^Yearly/.test((c&&c.billing)||"");}
-function monthlyIncome(cs){return Math.round(cs.reduce(function(t,c){return t+(Number(c.price)||0)/(isYearly(c)?12:1);},0)*100)/100;}
+function monthlyIncome(cs){return Math.round(cs.reduce(function(t,c){return t+(isYearly(c)?0:Number(c.price)||0);},0)*100)/100;}
 function isRefunded(r){return !!(r&&(r.refunded||/refund/i.test(r.status||"")));}
 function sum(a,k){return a.reduce(function(t,r){return t+(k==="amount"&&isRefunded(r)?0:(Number(r[k])||0));},0);}
 function who(){return document.getElementById("who").value;}
@@ -470,7 +470,7 @@ function overview(){
     '<button class="btn ghost" data-edit="settings" data-id="main">Set targets</button></div>';
   h+='<div class="tiles">'+
     tile("Paying members",paying.length,check.length?check.length+" still to check":data.contacts.length+" contacts in total")+
-    tile("Membership income per month",money(monthlyIncome(paying)),"from members marked Paying"+(paying.some(isYearly)?", yearly ones spread over 12 months":""))+
+    tile("Membership income per month",money(monthlyIncome(paying)),"from monthly members"+(paying.some(isYearly)?". Yearly payments count in the month they are paid":""))+
     '<div class="tile"><div class="k">Sales this month</div><div class="v">'+money(st)+'</div><div class="d">'+(target?"target "+money(target):"no target set")+"</div>"+
       (target?'<div class="bar"><i style="width:'+Math.min(100,Math.round(st/target*100))+'%"></i></div>':"")+"</div>"+
     tile("Open tasks",openT.length,over.length?'<span class="pill crit">'+over.length+" overdue</span>":"none overdue")+"</div>";
